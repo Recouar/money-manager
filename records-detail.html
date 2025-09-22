@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>详细记录</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; }
+        .filter-bar { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0; padding: 15px; background: #f5f5f5; border-radius: 8px; }
+        .filter-group { flex: 1; min-width: 200px; }
+        label { display: block; margin-bottom: 5px; font-size: 0.9em; color: #666; }
+        select, input, button { padding: 8px; border: 1px solid #ddd; border-radius: 4px; width: 100%; box-sizing: border-box; }
+        button { background: #2563eb; color: white; border: none; cursor: pointer; }
+        .record-list { margin-top: 20px; }
+        .record-item { padding: 12px; border-bottom: 1px solid #eee; }
+        .record-header { display: flex; justify-content: space-between; font-weight: bold; }
+        .record-body { margin: 5px 0; font-size: 0.95em; }
+        .record-footer { font-size: 0.8em; color: #666; display: flex; justify-content: space-between; }
+        .actions { margin-top: 10px; text-align: right; }
+        .btn { display: inline-block; padding: 5px 10px; background: #2563eb; color: white; border-radius: 4px; text-decoration: none; font-size: 0.9em; }
+        .back-link { display: inline-block; margin-bottom: 15px; color: #2563eb; text-decoration: none; }
+    </style>
+</head>
+<body>
+<a href="index.html" class="back-link">← 返回首页</a>
+<h1>详细记录查询</h1>
+
+<!-- 筛选条件 -->
+<div class="filter-bar">
+    <div class="filter-group">
+        <label for="filter-type">记录类型</label>
+        <select id="filter-type">
+            <option value="">全部类型</option>
+            <option value="礼金">礼金</option>
+            <option value="借款">借款</option>
+            <option value="欠款">欠款</option>
+        </select>
+    </div>
+    <div class="filter-group">
+        <label for="filter-date">日期范围</label>
+        <select id="filter-date">
+            <option value="all">全部时间</option>
+            <option value="today">今天</option>
+            <option value="week">本周</option>
+            <option value="month">本月</option>
+            <option value="quarter">本季度</option>
+            <option value="year">今年</option>
+        </select>
+    </div>
+    <div class="filter-group">
+        <label for="search-keyword">搜索关键词</label>
+        <input type="text" id="search-keyword" placeholder="对方名称/备注">
+    </div>
+    <div class="filter-group" style="min-width: auto; display: flex; align-items: flex-end;">
+        <button id="filter-btn">查询</button>
+    </div>
+</div>
+
+<!-- 记录列表 -->
+<div class="record-list" id="record-list">
+    <div style="color: #666; padding: 20px; text-align: center;">请选择筛选条件并点击查询</div>
+</div>
+
+<script type="module">
+    import { supabase } from './js/supabase.js';
+    // 从URL获取参数（如 ?type=借款）
+    const urlParams = new URLSearchParams(window.location.search);
+    const defaultType = urlParams.get('type') || '';
+    // 页面加载时获取所有记录
+    async function loadRecords(filters = {}) {
+        let query = supabase
+            .from('records')
+            .select('*')
+            .order('create_time', { ascending: false });
+
+        // 应用筛选条件
+        if (filters.type) {
+            query = query.eq('type', filters.type);
+        }
+
+        if (filters.dateRange) {
+            const { start, end } = getDateRange(filters.dateRange);
+            query = query.gte('create_time', start).lte('create_time', end);
+        }
+
+        if (filters.keyword) {
+            query = query.or(`counterparty.ilike.%${filters.keyword}%,description.ilike.%${filters.keyword}%`);
+        }
+
+        const { data: records, error } = await query;
+
+        if (error) {
+            alert('加载记录失败：' + error.message);
+            return [];
+        }
+        return records;
+    }
+
+    // 根据选择的时间范围计算起始和结束日期
+    function getDateRange(range) {
+        const now = new Date();
+        const end = new Date(now);
+        end.setHours(23, 59, 59, 999);
+
+        const start = new Date(now);
+
+        switch(range) {
+            case 'today':
+                start.setHours(0, 0, 0, 0);
+                break;
+            case 'week':
+                const day = now.getDay() || 7; // 周日为0，转为7
+                start.setDate(now.getDate() - (day - 1));
+                start.setHours(0, 0, 0, 0);
+                break;
+            case 'month':
+                start.setDate(1);
+                start.setHours(0, 0, 0, 0);
+                break;
+            case 'quarter':
+                const month = now.getMonth();
+                const quarterStartMonth = Math.floor(month / 3) * 3;
+                start.setMonth(quarterStartMonth);
+                start.setDate(1);
+                start.setHours(0, 0, 0, 0);
+                break;
+            case 'year':
+                start.setMonth(0);
+                start.setDate(1);
+                start.setHours(0, 0, 0, 0);
+                break;
+            default:
+                return { start: new Date(0), end: new Date() };
+        }
+
+        return { start, end };
+    }
+
+    // 渲染记录列表
+    function renderRecords(records) {
+        const listEl = document.getElementById('record-list');
+
+        if (records.length === 0) {
+            listEl.innerHTML = '<div style="color: #666; padding: 20px; text-align: center;">没有找到匹配的记录</div>';
+            return;
+        }
+
+        listEl.innerHTML = '';
+        records.forEach(record => {
+            const item = document.createElement('div');
+            item.className = 'record-item';
+
+            // 格式化时间
+            const time = new Date(record.create_time).toLocaleString();
+
+            // 还款按钮（仅借款/欠款显示）
+            const repayBtn = (record.type === '借款' || record.type === '欠款')
+                ? `<a href="add-repayment.html?recordId=${record.id}" class="btn">添加还款</a>`
+                : '';
+
+            // 类型标签样式
+            let typeClass = '';
+            if (record.type === '借款') typeClass = 'color: #10b981;';
+            if (record.type === '欠款') typeClass = 'color: #ef4444;';
+
+            item.innerHTML = `
+          <div class="record-header">
+            <div style="${typeClass}">${record.type}</div>
+            <div>${record.amount} 元</div>
+          </div>
+          <div class="record-body">
+            <div>对方：${record.counterparty}</div>
+            ${record.type !== '礼金' ? `<div>剩余：${record.balance} 元</div>` : ''}
+            ${record.description ? `<div>备注：${record.description}</div>` : ''}
+          </div>
+          <div class="record-footer">
+            <div>${time}</div>
+            <div class="actions">${repayBtn}</div>
+          </div>
+        `;
+            listEl.appendChild(item);
+        });
+    }
+
+    // 绑定查询按钮事件
+    document.getElementById('filter-btn').addEventListener('click', async () => {
+        const filters = {
+            type: document.getElementById('filter-type').value,
+            dateRange: document.getElementById('filter-date').value,
+            keyword: document.getElementById('search-keyword').value.trim()
+        };
+
+        const records = await loadRecords(filters);
+        renderRecords(records);
+    });
+
+    // 初始化页面：默认加载所有记录
+    // 初始化页面：从URL参数加载默认类型
+    async function init() {
+        // 设置默认筛选类型
+        if (defaultType) {
+            document.getElementById('filter-type').value = defaultType;
+        }
+
+        // 自动执行查询
+        const filters = {
+            type: defaultType,
+            dateRange: document.getElementById('filter-date').value,
+            keyword: document.getElementById('search-keyword').value.trim()
+        };
+
+        const records = await loadRecords(filters);
+        renderRecords(records);
+    }
+
+    init();
+</script>
+</body>
+</html>

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>添加还款</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; max-width: 500px; margin: 0 auto; padding: 20px; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: 500; }
+        input, textarea {
+            width: 100%; padding: 8px; border: 1px solid #ddd;
+            border-radius: 4px; box-sizing: border-box;
+        }
+        button {
+            background: #2563eb; color: white; border: none;
+            padding: 10px 15px; border-radius: 4px; cursor: pointer;
+            width: 100%; font-size: 16px;
+        }
+        .record-info {
+            background: #f5f5f5; padding: 15px; border-radius: 8px;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+<h1>添加还款记录</h1>
+
+<!-- 显示关联的主记录信息 -->
+<div class="record-info" id="record-info">
+    加载中...
+</div>
+
+<form id="repayment-form">
+    <input type="hidden" id="recordId"> <!-- 存储主记录ID -->
+
+    <div class="form-group">
+        <label for="repayAmount">还款金额（元）*</label>
+        <input type="number" id="repayAmount" step="0.01" min="0.01" placeholder="0.00" required>
+    </div>
+
+    <div class="form-group">
+        <label for="repayTime">还款时间 *</label>
+        <input type="datetime-local" id="repayTime" required>
+    </div>
+
+    <div class="form-group">
+        <label for="method">还款方式（可选）</label>
+        <input type="text" id="method" placeholder="例如：微信转账、现金">
+    </div>
+
+    <div class="form-group">
+        <label for="remark">备注（可选）</label>
+        <textarea id="remark" rows="2" placeholder="例如：部分还款，剩余下月还"></textarea>
+    </div>
+
+    <button type="submit">保存还款记录</button>
+</form>
+
+<script type="module">
+    import { supabase } from './js/supabase.js';
+
+    // 从URL获取主记录ID（例如：add-repayment.html?recordId=xxx）
+    const urlParams = new URLSearchParams(window.location.search);
+    const recordId = urlParams.get('recordId');
+    let recordData = null; // 存储主记录信息
+
+    // 初始化页面：加载主记录信息
+    async function init() {
+        if (!recordId) {
+            alert('未找到关联的记录，请返回重试');
+            window.location.href = 'index.html';
+            return;
+        }
+
+        // 查询主记录详情
+        const { data, error } = await supabase
+            .from('records')
+            .select('*')
+            .eq('id', recordId)
+            .single();
+
+        if (error || !data) {
+            alert('关联的记录不存在');
+            window.location.href = 'index.html';
+            return;
+        }
+
+        recordData = data;
+        document.getElementById('recordId').value = recordId;
+
+        // 显示主记录信息
+        document.getElementById('record-info').innerHTML = `
+        <div><strong>${recordData.type}</strong> - ${recordData.counterparty}</div>
+        <div>总金额：${recordData.amount} 元 | 剩余：${recordData.balance} 元</div>
+        <div>创建时间：${new Date(recordData.create_time).toLocaleString()}</div>
+      `;
+
+        // 设置默认还款时间为当前时间
+        const now = new Date();
+        const datetimeLocal = now.toISOString().slice(0, 16); // 格式：YYYY-MM-DDThh:mm
+        document.getElementById('repayTime').value = datetimeLocal;
+    }
+
+    // 表单提交：添加还款记录并更新主记录余额
+    document.getElementById('repayment-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const repayAmount = parseFloat(document.getElementById('repayAmount').value);
+        const repayTime = document.getElementById('repayTime').value;
+        const method = document.getElementById('method').value;
+        const remark = document.getElementById('remark').value;
+
+        // 验证还款金额是否超过剩余金额
+        if (repayAmount > recordData.balance) {
+            alert(`还款金额不能超过剩余金额（${recordData.balance} 元）`);
+            return;
+        }
+
+        // 使用事务：确保添加还款记录和更新余额同时成功
+        const { error } = await supabase.rpc('insert_repayment_and_update_balance', {
+            p_record_id: recordId,
+            p_repay_amount: repayAmount,
+            p_repay_time: new Date(repayTime),
+            p_method: method,
+            p_remark: remark
+        });
+
+        if (error) {
+            alert('保存失败：' + error.message);
+        } else {
+            alert('还款记录添加成功！');
+            window.location.href = 'index.html';
+        }
+    });
+
+    init();
+</script>
+</body>
+</html>
