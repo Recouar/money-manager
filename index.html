@@ -66,6 +66,7 @@
 
 <script type="module">
   // 导入 Supabase 客户端
+  /*
   import { supabase } from './js/supabase.js';
 
   // 页面加载时获取所有记录
@@ -136,6 +137,12 @@
       
       return [];
     }
+  }
+  */
+
+  // 临时返回空数组以替代从 Supabase 加载的数据
+  async function loadRecords() {
+    return [];
   }
 
   // 计算统计数据并更新页面
