@@ -21,6 +21,14 @@
             background: #f5f5f5; padding: 15px; border-radius: 8px;
             margin-bottom: 20px;
         }
+        .error-message {
+            color: #ef4444;
+            background-color: #fee;
+            border: 1px solid #fecaca;
+            border-radius: 4px;
+            padding: 10px;
+            margin: 10px 0;
+        }
     </style>
 </head>
 <body>
@@ -73,33 +81,46 @@
             return;
         }
 
-        // 查询主记录详情
-        const { data, error } = await supabase
-            .from('records')
-            .select('*')
-            .eq('id', recordId)
-            .single();
+        try {
+            // 查询主记录详情
+            const { data, error } = await supabase
+                .from('records')
+                .select('*')
+                .eq('id', recordId)
+                .single();
 
-        if (error || !data) {
-            alert('关联的记录不存在');
+            if (error || !data) {
+                throw new Error(error ? error.message : '关联的记录不存在');
+            }
+
+            recordData = data;
+            document.getElementById('recordId').value = recordId;
+
+            // 显示主记录信息
+            // 格式化时间（显示本地时间）
+            let time = '未知时间';
+            if (recordData.create_time) {
+              const date = new Date(recordData.create_time);
+              if (date instanceof Date && !isNaN(date)) {
+                time = date.toLocaleString();
+              }
+            }
+            
+            document.getElementById('record-info').innerHTML = `
+            <div><strong>${recordData.type}</strong> - ${recordData.counterparty}</div>
+            <div>总金额：${recordData.amount} 元 | 剩余：${recordData.balance} 元</div>
+            <div>创建时间：${time}</div>
+          `;
+
+            // 设置默认还款时间为当前时间
+            const now = new Date();
+            const datetimeLocal = now.toISOString().slice(0, 16); // 格式：YYYY-MM-DDThh:mm
+            document.getElementById('repayTime').value = datetimeLocal;
+        } catch (error) {
+            console.error('加载记录信息时发生错误:', error);
+            alert('加载记录信息失败：' + error.message + '\n请检查网络连接或稍后重试。');
             window.location.href = 'index.html';
-            return;
         }
-
-        recordData = data;
-        document.getElementById('recordId').value = recordId;
-
-        // 显示主记录信息
-        document.getElementById('record-info').innerHTML = `
-        <div><strong>${recordData.type}</strong> - ${recordData.counterparty}</div>
-        <div>总金额：${recordData.amount} 元 | 剩余：${recordData.balance} 元</div>
-        <div>创建时间：${new Date(recordData.create_time).toLocaleString()}</div>
-      `;
-
-        // 设置默认还款时间为当前时间
-        const now = new Date();
-        const datetimeLocal = now.toISOString().slice(0, 16); // 格式：YYYY-MM-DDThh:mm
-        document.getElementById('repayTime').value = datetimeLocal;
     }
 
     // 表单提交：添加还款记录并更新主记录余额
@@ -117,20 +138,25 @@
             return;
         }
 
-        // 使用事务：确保添加还款记录和更新余额同时成功
-        const { error } = await supabase.rpc('insert_repayment_and_update_balance', {
-            p_record_id: recordId,
-            p_repay_amount: repayAmount,
-            p_repay_time: new Date(repayTime),
-            p_method: method,
-            p_remark: remark
-        });
+        try {
+            // 使用事务：确保添加还款记录和更新余额同时成功
+            const { error } = await supabase.rpc('insert_repayment_and_update_balance', {
+                p_record_id: recordId,
+                p_repay_amount: repayAmount,
+                p_repay_time: new Date(repayTime).toISOString(), // 使用标准 ISO 格式时间
+                p_method: method,
+                p_remark: remark
+            });
 
-        if (error) {
-            alert('保存失败：' + error.message);
-        } else {
+            if (error) {
+                throw error;
+            }
+
             alert('还款记录添加成功！');
             window.location.href = 'index.html';
+        } catch (error) {
+            console.error('保存还款记录时发生错误:', error);
+            alert('保存失败：' + error.message + '\n请检查网络连接或稍后重试。');
         }
     });
 

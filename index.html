@@ -17,6 +17,14 @@
       background: #2563eb; color: white; border: none; padding: 8px 12px;
       border-radius: 4px; cursor: pointer; font-size: 14px;
     }
+    .error-message {
+      color: #ef4444;
+      background-color: #fee;
+      border: 1px solid #fecaca;
+      border-radius: 4px;
+      padding: 10px;
+      margin: 10px 0;
+    }
   </style>
 </head>
 <body>
@@ -62,17 +70,72 @@
 
   // 页面加载时获取所有记录
   async function loadRecords() {
-    // 从 records 表查询所有数据（按时间倒序）
-    const { data: records, error } = await supabase
-            .from('records')
-            .select('*')
-            .order('create_time', { ascending: false });
+    try {
+      // 先尝试按时间排序获取数据
+      let { data: records, error } = await supabase
+              .from('records')
+              .select('*')
+              .order('create_time', { ascending: false });
 
-    if (error) {
-      alert('加载记录失败：' + error.message);
+      // 如果按时间排序失败，则尝试不排序获取数据
+      if (error && error.message.includes('invalid input syntax for type timestamp')) {
+        console.warn('按时间排序失败，尝试不排序获取数据:', error.message);
+        const fallbackResult = await supabase
+                .from('records')
+                .select('*');
+        
+        if (fallbackResult.error) {
+          throw fallbackResult.error;
+        }
+        
+        records = fallbackResult.data;
+      } else if (error) {
+        throw error;
+      }
+      
+      // 清理数据，过滤掉时间格式不正确的记录
+      if (records) {
+        records = records.filter(record => {
+          // 检查 create_time 是否为有效日期
+          if (!record.create_time) return false;
+          
+          // 特殊处理：过滤掉无效的时间格式
+          if (typeof record.create_time === 'string' && record.create_time.includes('GMT+0800')) {
+            console.warn('发现无效时间格式记录:', record);
+            return false;
+          }
+          
+          const date = new Date(record.create_time);
+          return date instanceof Date && !isNaN(date);
+        });
+        
+        // 按时间排序（降序）
+        records.sort((a, b) => {
+          return new Date(b.create_time) - new Date(a.create_time);
+        });
+      }
+      
+      return records || [];
+    } catch (error) {
+      console.error('加载记录时发生错误:', error);
+      
+      // 显示错误信息给用户
+      const errorMessage = document.createElement('div');
+      errorMessage.className = 'error-message';
+      errorMessage.innerHTML = `
+        <strong>加载记录失败：</strong>
+        <div>${error.message}</div>
+        <div style="margin-top: 5px; font-size: 0.9em;">
+          请检查网络连接或稍后重试。如果问题持续存在，请联系管理员。
+        </div>
+      `;
+      
+      const listEl = document.getElementById('record-list');
+      listEl.innerHTML = '';
+      listEl.appendChild(errorMessage);
+      
       return [];
     }
-    return records;
   }
 
   // 计算统计数据并更新页面
@@ -118,7 +181,13 @@
       item.className = 'record-item';
 
       // 格式化时间（显示本地时间）
-      const time = new Date(record.create_time).toLocaleString();
+      let time = '未知时间';
+      if (record.create_time) {
+        const date = new Date(record.create_time);
+        if (date instanceof Date && !isNaN(date)) {
+          time = date.toLocaleString();
+        }
+      }
 
       // 还款按钮（仅借款/欠款显示）
       const repayBtn = (record.type === '借款' || record.type === '欠款')

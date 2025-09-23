@@ -5,20 +5,128 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>详细记录</title>
     <style>
-        body { font-family: system-ui, -apple-system, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; }
+        body { font-family: system-ui, -apple-system, sans-serif; max-width: 1200px; margin: 0 auto; padding: 20px; }
         .filter-bar { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0; padding: 15px; background: #f5f5f5; border-radius: 8px; }
         .filter-group { flex: 1; min-width: 200px; }
         label { display: block; margin-bottom: 5px; font-size: 0.9em; color: #666; }
         select, input, button { padding: 8px; border: 1px solid #ddd; border-radius: 4px; width: 100%; box-sizing: border-box; }
         button { background: #2563eb; color: white; border: none; cursor: pointer; }
-        .record-list { margin-top: 20px; }
-        .record-item { padding: 12px; border-bottom: 1px solid #eee; }
-        .record-header { display: flex; justify-content: space-between; font-weight: bold; }
-        .record-body { margin: 5px 0; font-size: 0.95em; }
-        .record-footer { font-size: 0.8em; color: #666; display: flex; justify-content: space-between; }
-        .actions { margin-top: 10px; text-align: right; }
-        .btn { display: inline-block; padding: 5px 10px; background: #2563eb; color: white; border-radius: 4px; text-decoration: none; font-size: 0.9em; }
-        .back-link { display: inline-block; margin-bottom: 15px; color: #2563eb; text-decoration: none; }
+        .record-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .record-table th {
+            background-color: #f8f9fa;
+            padding: 16px 20px;
+            text-align: left;
+            font-weight: 600;
+            border-bottom: 2px solid #dee2e6;
+            border-right: 1px solid #dee2e6;
+        }
+        .record-table th:last-child {
+            border-right: none;
+        }
+        .record-table td {
+            padding: 16px 20px;
+            border-bottom: 1px solid #dee2e6;
+            border-right: 1px solid #dee2e6;
+        }
+        .record-table td:last-child {
+            border-right: none;
+        }
+        .record-table tr:hover {
+            background-color: #f8f9fa;
+        }
+        .record-table .actions {
+            display: flex;
+            gap: 8px;
+        }
+        .btn { 
+            display: inline-block; 
+            padding: 6px 12px; 
+            background: #2563eb; 
+            color: white; 
+            border-radius: 4px; 
+            text-decoration: none; 
+            font-size: 0.9em; 
+            border: none;
+            cursor: pointer;
+        }
+        .btn-delete {
+            background: #ef4444;
+        }
+        .btn-delete:hover {
+            background: #dc2626;
+        }
+        .btn-toggle {
+            background: #6b7280;
+        }
+        .btn-toggle:hover {
+            background: #4b5563;
+        }
+        .btn:hover {
+            opacity: 0.9;
+        }
+        .back-link { 
+            display: inline-block; 
+            margin-bottom: 15px; 
+            color: #2563eb; 
+            text-decoration: none; 
+        }
+        .error-message {
+            color: #ef4444;
+            background-color: #fee;
+            border: 1px solid #fecaca;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .no-records {
+            text-align: center;
+            padding: 60px 20px;
+            color: #666;
+            grid-column: 1 / -1;
+        }
+        .loan { color: #10b981; font-weight: bold; }
+        .debt { color: #ef4444; font-weight: bold; }
+        .amount { font-weight: bold; }
+        
+        /* 还款记录表格样式 */
+        .repayments-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 10px 0;
+            background-color: #f9f9f9;
+        }
+        .repayments-table th {
+            background-color: #eee;
+            padding: 10px;
+            text-align: left;
+            font-weight: 600;
+            border-bottom: 1px solid #ddd;
+        }
+        .repayments-table td {
+            padding: 10px;
+            border-bottom: 1px solid #ddd;
+        }
+        .repayments-table tr:hover {
+            background-color: #f0f0f0;
+        }
+        .repayment-row {
+            background-color: #f9f9f9;
+        }
+        .repayment-cell {
+            padding: 0 !important;
+        }
+        .repayment-content {
+            padding: 15px;
+        }
+        .no-repayments {
+            color: #666;
+            font-style: italic;
+        }
     </style>
 </head>
 <body>
@@ -37,17 +145,6 @@
         </select>
     </div>
     <div class="filter-group">
-        <label for="filter-date">日期范围</label>
-        <select id="filter-date">
-            <option value="all">全部时间</option>
-            <option value="today">今天</option>
-            <option value="week">本周</option>
-            <option value="month">本月</option>
-            <option value="quarter">本季度</option>
-            <option value="year">今年</option>
-        </select>
-    </div>
-    <div class="filter-group">
         <label for="search-keyword">搜索关键词</label>
         <input type="text" id="search-keyword" placeholder="对方名称/备注">
     </div>
@@ -57,136 +154,425 @@
 </div>
 
 <!-- 记录列表 -->
-<div class="record-list" id="record-list">
-    <div style="color: #666; padding: 20px; text-align: center;">请选择筛选条件并点击查询</div>
-</div>
+<table class="record-table" id="record-table">
+    <thead>
+        <tr>
+            <th>类型</th>
+            <th>对方</th>
+            <th>金额</th>
+            <th>备注</th>
+            <th>时间</th>
+            <th>操作</th>
+        </tr>
+    </thead>
+    <tbody id="record-list">
+        <tr>
+            <td colspan="6" class="no-records">请选择筛选条件并点击查询</td>
+        </tr>
+    </tbody>
+</table>
 
 <script type="module">
     import { supabase } from './js/supabase.js';
     // 从URL获取参数（如 ?type=借款）
     const urlParams = new URLSearchParams(window.location.search);
     const defaultType = urlParams.get('type') || '';
+    
     // 页面加载时获取所有记录
     async function loadRecords(filters = {}) {
-        let query = supabase
-            .from('records')
-            .select('*')
-            .order('create_time', { ascending: false });
+        try {
+            let query = supabase
+                .from('records')
+                .select('*')
+                .order('create_time', { ascending: false });
 
-        // 应用筛选条件
-        if (filters.type) {
-            query = query.eq('type', filters.type);
-        }
+            // 应用筛选条件
+            if (filters.type) {
+                query = query.eq('type', filters.type);
+            }
 
-        if (filters.dateRange) {
-            const { start, end } = getDateRange(filters.dateRange);
-            query = query.gte('create_time', start).lte('create_time', end);
-        }
+            if (filters.keyword) {
+                query = query.or(`counterparty.ilike.%${filters.keyword}%,description.ilike.%${filters.keyword}%`);
+            }
 
-        if (filters.keyword) {
-            query = query.or(`counterparty.ilike.%${filters.keyword}%,description.ilike.%${filters.keyword}%`);
-        }
+            let { data: records, error } = await query;
 
-        const { data: records, error } = await query;
+            // 如果按时间排序失败，则尝试不排序获取数据
+            if (error && error.message.includes('invalid input syntax for type timestamp')) {
+              console.warn('按时间排序失败，尝试不排序获取数据:', error.message);
+              let fallbackQuery = supabase
+                      .from('records')
+                      .select('*');
 
-        if (error) {
-            alert('加载记录失败：' + error.message);
+              // 应用筛选条件到备用查询
+              if (filters.type) {
+                  fallbackQuery = fallbackQuery.eq('type', filters.type);
+              }
+
+              if (filters.keyword) {
+                  fallbackQuery = fallbackQuery.or(`counterparty.ilike.%${filters.keyword}%,description.ilike.%${filters.keyword}%`);
+              }
+
+              const fallbackResult = await fallbackQuery;
+              
+              if (fallbackResult.error) {
+                  throw fallbackResult.error;
+              }
+              
+              records = fallbackResult.data;
+              error = null; // 清除错误
+            } else if (error) {
+                throw error;
+            }
+            
+            // 清理数据，过滤掉时间格式不正确的记录
+            if (records) {
+                records = records.filter(record => {
+                    // 检查 create_time 是否为有效日期
+                    if (!record.create_time) return false;
+                    
+                    // 特殊处理：过滤掉无效的时间格式
+                    if (typeof record.create_time === 'string' && record.create_time.includes('GMT+0800')) {
+                        console.warn('发现无效时间格式记录:', record);
+                        return false;
+                    }
+                    
+                    const date = new Date(record.create_time);
+                    return date instanceof Date && !isNaN(date);
+                });
+                
+                // 按时间排序（降序）
+                records.sort((a, b) => {
+                    return new Date(b.create_time) - new Date(a.create_time);
+                });
+            }
+            
+            return records || [];
+        } catch (error) {
+            console.error('加载记录时发生错误:', error);
+            
+            // 显示错误信息给用户
+            const errorMessage = document.createElement('tr');
+            errorMessage.innerHTML = `
+              <td colspan="6">
+                <div class="error-message">
+                  <strong>加载记录失败：</strong>
+                  <div>${error.message}</div>
+                  <div style="margin-top: 5px; font-size: 0.9em;">
+                    请检查网络连接或稍后重试。如果问题持续存在，请联系管理员。
+                  </div>
+                </div>
+              </td>
+            `;
+            
+            const listEl = document.getElementById('record-list');
+            if (listEl) {
+                listEl.innerHTML = '';
+                listEl.appendChild(errorMessage);
+            }
+            
             return [];
         }
-        return records;
-    }
-
-    // 根据选择的时间范围计算起始和结束日期
-    function getDateRange(range) {
-        const now = new Date();
-        const end = new Date(now);
-        end.setHours(23, 59, 59, 999);
-
-        const start = new Date(now);
-
-        switch(range) {
-            case 'today':
-                start.setHours(0, 0, 0, 0);
-                break;
-            case 'week':
-                const day = now.getDay() || 7; // 周日为0，转为7
-                start.setDate(now.getDate() - (day - 1));
-                start.setHours(0, 0, 0, 0);
-                break;
-            case 'month':
-                start.setDate(1);
-                start.setHours(0, 0, 0, 0);
-                break;
-            case 'quarter':
-                const month = now.getMonth();
-                const quarterStartMonth = Math.floor(month / 3) * 3;
-                start.setMonth(quarterStartMonth);
-                start.setDate(1);
-                start.setHours(0, 0, 0, 0);
-                break;
-            case 'year':
-                start.setMonth(0);
-                start.setDate(1);
-                start.setHours(0, 0, 0, 0);
-                break;
-            default:
-                return { start: new Date(0), end: new Date() };
-        }
-
-        return { start, end };
     }
 
     // 渲染记录列表
     function renderRecords(records) {
         const listEl = document.getElementById('record-list');
-
+        if (!listEl) {
+            console.error('无法找到记录列表容器');
+            return;
+        }
+        
         if (records.length === 0) {
-            listEl.innerHTML = '<div style="color: #666; padding: 20px; text-align: center;">没有找到匹配的记录</div>';
+            listEl.innerHTML = '<tr><td colspan="6" class="no-records">未找到匹配的记录</td></tr>';
             return;
         }
 
         listEl.innerHTML = '';
         records.forEach(record => {
-            const item = document.createElement('div');
-            item.className = 'record-item';
+            const row = document.createElement('tr');
+            row.dataset.id = record.id;
 
             // 格式化时间
-            const time = new Date(record.create_time).toLocaleString();
+            let time = '未知时间';
+            if (record.create_time) {
+                const date = new Date(record.create_time);
+                if (date instanceof Date && !isNaN(date)) {
+                    time = date.toLocaleString();
+                }
+            }
 
             // 还款按钮（仅借款/欠款显示）
             const repayBtn = (record.type === '借款' || record.type === '欠款')
                 ? `<a href="add-repayment.html?recordId=${record.id}" class="btn">添加还款</a>`
                 : '';
 
+            // 展开/折叠按钮（仅借款/欠款显示）
+            const toggleBtn = (record.type === '借款' || record.type === '欠款')
+                ? `<button class="btn btn-toggle" onclick="toggleRepayments('${record.id}', this)">展开还款</button>`
+                : '';
+
             // 类型标签样式
             let typeClass = '';
-            if (record.type === '借款') typeClass = 'color: #10b981;';
-            if (record.type === '欠款') typeClass = 'color: #ef4444;';
+            if (record.type === '借款') typeClass = 'loan';
+            if (record.type === '欠款') typeClass = 'debt';
 
-            item.innerHTML = `
-          <div class="record-header">
-            <div style="${typeClass}">${record.type}</div>
-            <div>${record.amount} 元</div>
-          </div>
-          <div class="record-body">
-            <div>对方：${record.counterparty}</div>
-            ${record.type !== '礼金' ? `<div>剩余：${record.balance} 元</div>` : ''}
-            ${record.description ? `<div>备注：${record.description}</div>` : ''}
-          </div>
-          <div class="record-footer">
-            <div>${time}</div>
-            <div class="actions">${repayBtn}</div>
-          </div>
-        `;
-            listEl.appendChild(item);
+            row.innerHTML = `
+                <td><span class="${typeClass}">${record.type}</span></td>
+                <td>${record.counterparty}</td>
+                <td class="amount">${record.amount} 元</td>
+                <td>${record.description || '-'}</td>
+                <td>${time}</td>
+                <td class="actions">
+                    ${repayBtn}
+                    ${toggleBtn}
+                    <button class="btn btn-delete" onclick="deleteRecord('${record.id}', this)">删除</button>
+                </td>
+            `;
+            listEl.appendChild(row);
+            
+            // 为借款/欠款记录添加还款详情行（默认隐藏）
+            if (record.type === '借款' || record.type === '欠款') {
+                const repaymentRow = document.createElement('tr');
+                repaymentRow.className = 'repayment-row';
+                repaymentRow.id = `repayments-${record.id}`;
+                repaymentRow.style.display = 'none';
+                repaymentRow.innerHTML = `
+                    <td colspan="6" class="repayment-cell">
+                        <div class="repayment-content">
+                            <h4>还款记录</h4>
+                            <div id="repayment-list-${record.id}">
+                                <p class="no-repayments">正在加载还款记录...</p>
+                            </div>
+                        </div>
+                    </td>
+                `;
+                listEl.appendChild(repaymentRow);
+            }
         });
     }
+
+    // 删除记录功能
+    window.deleteRecord = async function(recordId, buttonElement) {
+        if (!confirm('确定要删除这条记录吗？此操作不可恢复。')) {
+            return;
+        }
+
+        try {
+            // 禁用按钮防止重复点击
+            buttonElement.disabled = true;
+            buttonElement.textContent = '删除中...';
+
+            // 删除主记录（相关的还款记录也会通过数据库约束自动删除）
+            const { error } = await supabase
+                .from('records')
+                .delete()
+                .eq('id', recordId);
+
+            if (error) {
+                throw error;
+            }
+
+            // 从界面中移除行
+            const rowElement = buttonElement.closest('tr');
+            if (rowElement) {
+                rowElement.style.opacity = '0';
+                rowElement.style.transform = 'translateX(100px)';
+                rowElement.style.transition = 'all 0.3s ease';
+                
+                setTimeout(() => {
+                    rowElement.remove();
+                    // 同时移除还款记录行
+                    const repaymentRow = document.getElementById(`repayments-${recordId}`);
+                    if (repaymentRow) {
+                        repaymentRow.remove();
+                    }
+                    
+                    // 检查是否还有记录
+                    const listEl = document.getElementById('record-list');
+                    if (listEl.children.length === 0) {
+                        listEl.innerHTML = '<tr><td colspan="6" class="no-records">未找到匹配的记录</td></tr>';
+                    }
+                }, 300);
+            }
+
+            console.log('记录删除成功:', recordId);
+        } catch (error) {
+            console.error('删除记录时发生错误:', error);
+            alert('删除失败：' + error.message + '\n请检查网络连接或稍后重试。');
+            // 恢复按钮状态
+            buttonElement.disabled = false;
+            buttonElement.textContent = '删除';
+        }
+    };
+
+    // 展开/折叠还款记录
+    window.toggleRepayments = async function(recordId, buttonElement) {
+        const repaymentRow = document.getElementById(`repayments-${recordId}`);
+        if (!repaymentRow) return;
+
+        // 切换显示状态
+        const isHidden = repaymentRow.style.display === 'none';
+        
+        if (isHidden) {
+            // 展开还款记录
+            repaymentRow.style.display = 'table-row';
+            buttonElement.textContent = '折叠还款';
+            
+            // 如果还款记录还未加载，则加载它们
+            const repaymentListEl = document.getElementById(`repayment-list-${recordId}`);
+            if (repaymentListEl && repaymentListEl.innerHTML.includes('正在加载')) {
+                await loadRepayments(recordId, repaymentListEl);
+            }
+        } else {
+            // 折叠还款记录
+            repaymentRow.style.display = 'none';
+            buttonElement.textContent = '展开还款';
+        }
+    };
+
+    // 加载还款记录
+    async function loadRepayments(recordId, containerEl) {
+        try {
+            const { data: repayments, error } = await supabase
+                .from('repayments')
+                .select('*')
+                .eq('record_id', recordId)
+                .order('repay_time', { ascending: false });
+
+            if (error) {
+                throw error;
+            }
+
+            if (repayments && repayments.length > 0) {
+                // 创建还款记录表格
+                let tableHTML = `
+                    <table class="repayments-table">
+                        <thead>
+                            <tr>
+                                <th>还款时间</th>
+                                <th>还款金额</th>
+                                <th>还款方式</th>
+                                <th>备注</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                `;
+
+                repayments.forEach(repayment => {
+                    // 格式化还款时间
+                    let repayTime = '未知时间';
+                    if (repayment.repay_time) {
+                        const date = new Date(repayment.repay_time);
+                        if (date instanceof Date && !isNaN(date)) {
+                            repayTime = date.toLocaleString();
+                        }
+                    }
+
+                    tableHTML += `
+                        <tr data-repayment-id="${repayment.id}">
+                            <td>${repayTime}</td>
+                            <td>${repayment.repay_amount} 元</td>
+                            <td>${repayment.method || '-'}</td>
+                            <td>${repayment.remark || '-'}</td>
+                            <td>
+                                <button class="btn btn-delete" onclick="deleteRepayment('${repayment.id}', this)">删除</button>
+                            </td>
+                        </tr>
+                    `;
+                });
+
+                tableHTML += `
+                        </tbody>
+                    </table>
+                `;
+
+                containerEl.innerHTML = tableHTML;
+            } else {
+                containerEl.innerHTML = '<p class="no-repayments">暂无还款记录</p>';
+            }
+        } catch (error) {
+            console.error('加载还款记录时发生错误:', error);
+            containerEl.innerHTML = `<p class="no-repayments">加载还款记录失败: ${error.message}</p>`;
+        }
+    };
+
+    // 删除还款记录
+    window.deleteRepayment = async function(repaymentId, buttonElement) {
+        if (!confirm('确定要删除这条还款记录吗？此操作不可恢复。')) {
+            return;
+        }
+
+        try {
+            // 禁用按钮防止重复点击
+            buttonElement.disabled = true;
+            buttonElement.textContent = '删除中...';
+
+            // 首先获取还款记录信息
+            const { data: repaymentData, error: fetchError } = await supabase
+                .from('repayments')
+                .select('record_id, repay_amount')
+                .eq('id', repaymentId)
+                .single();
+
+            if (fetchError) {
+                throw fetchError;
+            }
+
+            // 删除还款记录
+            const { error } = await supabase
+                .from('repayments')
+                .delete()
+                .eq('id', repaymentId);
+
+            if (error) {
+                throw error;
+            }
+
+            // 更新主记录的余额（将已还金额加回到余额中）
+            const { error: updateError } = await supabase.rpc('update_record_balance_on_repayment_delete', {
+                p_record_id: repaymentData.record_id,
+                p_repay_amount: repaymentData.repay_amount
+            });
+
+            if (updateError) {
+                throw updateError;
+            }
+
+            // 从界面中移除行
+            const rowElement = buttonElement.closest('tr');
+            if (rowElement) {
+                rowElement.style.opacity = '0';
+                rowElement.style.transition = 'opacity 0.3s ease';
+                
+                setTimeout(() => {
+                    rowElement.remove();
+                    // 检查是否还有还款记录
+                    const tbody = rowElement.closest('tbody');
+                    if (tbody && tbody.children.length === 0) {
+                        const container = rowElement.closest('.repayment-content');
+                        if (container) {
+                            container.innerHTML = '<p class="no-repayments">暂无还款记录</p>';
+                        }
+                    }
+                }, 300);
+            }
+
+            console.log('还款记录删除成功:', repaymentId);
+        } catch (error) {
+            console.error('删除还款记录时发生错误:', error);
+            alert('删除失败：' + error.message + '\n请检查网络连接或稍后重试。');
+            // 恢复按钮状态
+            buttonElement.disabled = false;
+            buttonElement.textContent = '删除';
+        }
+    };
 
     // 绑定查询按钮事件
     document.getElementById('filter-btn').addEventListener('click', async () => {
         const filters = {
             type: document.getElementById('filter-type').value,
-            dateRange: document.getElementById('filter-date').value,
             keyword: document.getElementById('search-keyword').value.trim()
         };
 
@@ -194,18 +580,19 @@
         renderRecords(records);
     });
 
-    // 初始化页面：默认加载所有记录
     // 初始化页面：从URL参数加载默认类型
     async function init() {
         // 设置默认筛选类型
         if (defaultType) {
-            document.getElementById('filter-type').value = defaultType;
+            const filterTypeElement = document.getElementById('filter-type');
+            if (filterTypeElement) {
+                filterTypeElement.value = defaultType;
+            }
         }
 
         // 自动执行查询
         const filters = {
             type: defaultType,
-            dateRange: document.getElementById('filter-date').value,
             keyword: document.getElementById('search-keyword').value.trim()
         };
 
@@ -213,7 +600,10 @@
         renderRecords(records);
     }
 
-    init();
+    // 在DOM加载完成后初始化
+    document.addEventListener('DOMContentLoaded', async () => {
+        await init();
+    });
 </script>
 </body>
 </html>
